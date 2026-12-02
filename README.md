@@ -23,6 +23,16 @@ print(wf.performance_ever)
 - Properties (see [#2](https://github.com/henrydatei/wikifolio-api/issues/2))
 - Buy and Sell orders (limit order and quote order)
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The suite runs offline: the HTTP layer is a fake response and the structured
+data is a hand-built `__NEXT_DATA__` payload.
+
 ## TODOs
 - 2FA (implemented, but needs testing). Somebody with an approved wikifolio account should test and report if and how 2FA works (as reported in the issues, real investing/trading requires 2FA)
 - provide some Jupyter notebooks to demonstrate proper use of the key features (or any other form of documentation)
