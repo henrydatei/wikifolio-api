@@ -1,8 +1,9 @@
 # Software requirements: wikifolio-api
 
 Status: proposal, written against the code on `main` (38098e9, after PR #22
-`logoUrl` and PR #23 browser headers). Section 1.5 (request pacing) is
-delivered by this pull request; every other requirement describes `main`.
+`logoUrl` and PR #23 browser headers). Every requirement in this document
+describes that code. Requirements for code that does not exist yet live with
+the pull request that introduces it.
 
 This document states **what the package must do**, in a form that a test can
 check. Requirement IDs are stable: they are cited in test docstrings, so a
@@ -24,7 +25,7 @@ Conventions:
   - **Verified** -- a test in `tests/` proves it offline.
   - **Implemented, unverified** -- the code does it, but no offline test can
     prove it (needs the live platform).
-  - **Planned** -- belongs to an open pull request, not yet on `main`.
+  - **Process** -- a rule the code must keep obeying, not a behaviour.
 
 ## 1. Functional requirements
 
@@ -64,12 +65,19 @@ Conventions:
 | WFA-REQ-011 | The order API exists: `buy_limit`, `sell_limit`, `buy_quote`, `sell_quote`, `remove_order`, and `trade_execution_status(order_uuid) -> ExecutionStatusResponse`. | Verified (TC-WFA-004) |
 | WFA-REQ-019 | An order call never retries itself at the transport layer. A duplicated placement could duplicate a fill, so a retry is the caller's decision, never the library's. | Verified (TC-WFA-026) |
 
-### 1.5 Request pacing (optional)
+### 1.5 Data model
 
-The README asks every user to pause between API actions. The pacing requirement
-group makes that a built-in option instead of caller-side `time.sleep()` calls.
-These requirements are specified here and delivered by the request-queue pull
-request, so the behaviour is agreed before the code exists.
+| ID | Requirement | Status |
+|---|---|---|
+| WFA-REQ-015 | Each response shape has a typed model in `classes/`: a frozen dataclass with named fields, not a bare dict. Unknown extra fields in a payload must not break the parse. | Verified (TC-WFA-020) |
+
+### 1.6 Request pacing (optional)
+
+The README asks every user to pause between API actions. This group makes that
+pause a built-in option instead of caller-side `time.sleep()` calls. The
+requirements and their implementation are introduced together by the
+request-queue pull request; the rest of this document describes the code that
+already exists.
 
 | ID | Requirement | Status |
 |---|---|---|
@@ -83,12 +91,6 @@ request, so the behaviour is agreed before the code exists.
 | WFA-REQ-028 | `close()` (or the context manager) stops the worker, fails every request that never ran with a clear `RuntimeError`, is idempotent, and rejects new work afterwards. | Verified (TC-WFA-028) |
 | WFA-REQ-029 | The queue exposes counters (`queued`, `executed`, `retried`, `failed`, `total_wait_s`) so a caller can see how much time pacing cost. No logging configuration is required. | Verified (TC-WFA-029) |
 | WFA-REQ-030 | A configured burst cap (`calls` per `window_s`) limits how many requests leave within a window, in addition to the per-request gap. | Verified (TC-WFA-030) |
-
-### 1.6 Data model
-
-| ID | Requirement | Status |
-|---|---|---|
-| WFA-REQ-015 | Each response shape has a typed model in `classes/`: a frozen dataclass with named fields, not a bare dict. Unknown extra fields in a payload must not break the parse. | Verified (TC-WFA-020) |
 
 ## 2. Non-functional requirements
 
