@@ -67,6 +67,10 @@ def offline_client(raw_data=None):
     client = object.__new__(Wikifolio)
     client.cookie = {}
     client.rawData = raw_data if raw_data is not None else NEXT_DATA
+    # The optional request queue (a later PR) stores its handle here; setting it
+    # explicitly keeps this helper valid for both the direct and the queued
+    # client, and mirrors what __init__ does when pacing is disabled.
+    client._queue = None
     return client
 
 
