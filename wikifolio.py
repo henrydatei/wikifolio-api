@@ -17,6 +17,7 @@ from classes.PortfolioUnderlying import PortfolioUnderlying
 from classes.Trader import Trader
 from classes.PriceInformation import PriceInformation
 from classes.PortfolioDetail import PortfolioDetail
+from request_queue import RequestQueue, build_policy
 
 class Wikifolio:
     cookie = None
@@ -25,13 +26,22 @@ class Wikifolio:
     rawData = None
     twoFA_key = None
 
-    def __init__(self, username: str, password: str, wikifolio_name: str, twoFA_key = None) -> None:
+    def __init__(self, username: str, password: str, wikifolio_name: str, twoFA_key = None,
+                 *, request_delay=None, request_burst=None, request_retries=0) -> None:
+        # Optional throttling: every HTTP call made by this client goes through
+        # one queue so the platform never sees a burst (see request_queue.py).
+        # ``request_delay=None`` disables it and keeps the old behaviour.
+        self._queue = None
+        policy = build_policy(request_delay, request_burst, request_retries)
+        if policy is not None:
+            self._queue = RequestQueue(policy)
         params = {
             "email": username,
             "password": password,
             "keepLoggedIn": True
         }
-        r = requests.post(
+        r = self._request(
+            "POST",
             "https://www.wikifolio.com/api/login?country=de&language=de",
             data=params,
         )
@@ -41,8 +51,35 @@ class Wikifolio:
         self._get_wikifolio_id(wikifolio_name)
         self.twoFA_key = twoFA_key
 
+    def _request(self, method: str, url: str, **kwargs):
+        """Send one HTTP request, through the throttled queue when enabled.
+
+        Without ``request_delay`` this is a direct ``requests`` call, exactly as
+        before; with it, the request is queued, spaced out and the call blocks
+        until the response (or the exception) is available.
+        """
+        if self._queue is None:
+            return requests.request(method, url, **kwargs)
+        return self._queue.submit(method, url, **kwargs).result()
+
+    def close(self, timeout_s: float = 10.0) -> None:
+        """Stop the request queue and fail every request that never ran."""
+        if self._queue is not None:
+            self._queue.close(timeout_s)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+    @property
+    def request_stats(self):
+        """Queue counters, or None when throttling is disabled."""
+        return self._queue.stats if self._queue is not None else None
+
     def _get_wikifolio_id(self, name: str) -> None:
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/de/de/w/{}".format(name),
             cookies=self.cookie,
         )
@@ -573,7 +610,7 @@ class Wikifolio:
             "validUntil": valid_until,
             "wikifolioId": self.wikifolio_id,
         }
-        r = requests.post(
+        r = self._request("POST", 
             "https://www.wikifolio.com/api/virtualorder/placeorder",
             data=params,
             cookies=self.cookie,
@@ -607,7 +644,7 @@ class Wikifolio:
             "validUntil": valid_until,
             "wikifolioId": self.wikifolio_id,
         }
-        r = requests.post(
+        r = self._request("POST", 
             "https://www.wikifolio.com/api/virtualorder/placeorder",
             data=params,
             cookies=self.cookie,
@@ -621,7 +658,7 @@ class Wikifolio:
         params = {
             "order": order_uuid,
         }
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/api/virtualorder/tradeexecutionstatus",
             params=params,
             cookies=self.cookie,
@@ -635,7 +672,7 @@ class Wikifolio:
             "term": term,
             "wikifolio": self.wikifolio_id,
         }
-        r = requests.post(
+        r = self._request("POST", 
             "https://www.wikifolio.com/dynamic/de/de/publish/autocompleteunderlyings",
             data=params,
             cookies=self.cookie,
@@ -653,7 +690,7 @@ class Wikifolio:
             "country": "de",
             "language": "de",
         }
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/api/chart/{}/data".format(self.wikifolio_id),
             params=params,
             headers=header,
@@ -673,7 +710,7 @@ class Wikifolio:
             "country": "de",
             "language": "de",
         }
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/tradehistory".format(self.wikifolio_id),
             params=params,
             headers=header,
@@ -692,7 +729,7 @@ class Wikifolio:
             "country": "de",
             "language": "de",
         }
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/portfolio".format(self.name),
             params=params,
             headers=header,
@@ -717,7 +754,7 @@ class Wikifolio:
                     ],
                     "_": int(time.time() * 1000),
                 }
-                r = requests.get(
+                r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
                     cookies = self.cookie
@@ -748,7 +785,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -768,7 +805,7 @@ class Wikifolio:
                     'wikifolioId': wiki_id
                     }
 
-                r = requests.post(
+                r = self._request("POST", 
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
                     cookies = cookies
@@ -792,7 +829,7 @@ class Wikifolio:
                     ],
                     "_": int(time.time() * 1000),
                 }
-                r = requests.get(
+                r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
                     cookies = self.cookie
@@ -811,7 +848,7 @@ class Wikifolio:
                     "transport": "webSockets",
                     "connectionToken": connection_token
                 }
-                r = requests.get(
+                r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/start",
                     data = params,
                     cookies = self.cookie
@@ -840,7 +877,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -860,7 +897,7 @@ class Wikifolio:
                     'wikifolioId': wiki_id
                     }
 
-                r = requests.post(
+                r = self._request("POST", 
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
                     cookies = cookies
@@ -873,7 +910,7 @@ class Wikifolio:
     def get_price_information(self) -> PriceInformation:
         headers = {"Accept": "application/json"}
         params = {"country": "de", "language": "de"}
-        r = requests.get(
+        r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/price".format(self.wikifolio_id),
             params = params,
             headers = headers
@@ -906,7 +943,7 @@ class Wikifolio:
         params = {
             "order": order_uuid,
         }
-        r = requests.post(
+        r = self._request("POST", 
             "https://www.wikifolio.com/dynamic/de/de/publish/removevirtualorder",
             data=params,
             cookies=self.cookie,

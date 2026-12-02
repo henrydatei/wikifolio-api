@@ -14,6 +14,32 @@ wf = Wikifolio("email", "password", "wikifolioID")
 print(wf.performance_ever)
 ```
 
+### Built-in request throttling (optional)
+
+The warning above is the reason this option exists. Instead of sleeping in your
+own code, let the client space out every request for you:
+
+```python
+from wikifolio import Wikifolio
+
+# recommended: a random 2-5 second gap between every request
+with Wikifolio("email", "password", "wikifolioID", request_delay=(2.0, 5.0)) as wf:
+    print(wf.performance_ever)
+
+# a fixed gap, or none at all (the default, identical to older versions)
+wf = Wikifolio("email", "password", "wikifolioID", request_delay=5)
+wf = Wikifolio("email", "password", "wikifolioID")            # request_delay=None
+```
+
+- The gap is drawn uniformly from the given range and measured from the end of
+  the previous response, so requests never overlap.
+- The first request (login) is not delayed.
+- Optional extras: `request_burst=(calls, seconds)` caps bursts, and
+  `request_retries=n` retries **idempotent** requests only (never an order
+  placement, which could duplicate a fill).
+- Call `wf.close()` (or use `with`) to stop the background worker;
+  `wf.request_stats` reports how many requests ran and how long they waited.
+
 ## Current state of functionality
 - tested on a wikifolio which is (not yet) investible [19.02.2023], all things except buy_quote/sell_quote succesfully tested. For my purpose limit (and stop-limit) orders are sufficient.
 - tested on a wikifolio which is investible [03.08.2023]: Wikifolio has changed some structured data. Fixed things (hopefully all), tested some. _I need to write some tests to be sure that everything works as expected if this happens more often._
