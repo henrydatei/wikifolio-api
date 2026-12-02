@@ -18,6 +18,18 @@ from classes.Trader import Trader
 from classes.PriceInformation import PriceInformation
 from classes.PortfolioDetail import PortfolioDetail
 
+# Wikifolio's edge answers a client that presents the bare python-requests
+# User-Agent with a 244-byte HTML "Request Rejected" page, so every HTTP call
+# identifies as a browser. Call-site headers are merged on top of these.
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/125.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+}
+
 class Wikifolio:
     cookie = None
     name = None
@@ -34,6 +46,7 @@ class Wikifolio:
         r = requests.post(
             "https://www.wikifolio.com/api/login?country=de&language=de",
             data=params,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         self.cookie = r.cookies
@@ -45,6 +58,7 @@ class Wikifolio:
         r = requests.get(
             "https://www.wikifolio.com/de/de/w/{}".format(name),
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         save_text = r.text.replace ('&', '&amp;')
@@ -577,6 +591,7 @@ class Wikifolio:
             "https://www.wikifolio.com/api/virtualorder/placeorder",
             data=params,
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         # print(r.json())
@@ -611,6 +626,7 @@ class Wikifolio:
             "https://www.wikifolio.com/api/virtualorder/placeorder",
             data=params,
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         raw_json = r.json()
@@ -625,6 +641,7 @@ class Wikifolio:
             "https://www.wikifolio.com/api/virtualorder/tradeexecutionstatus",
             params=params,
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         raw_json = r.json()
@@ -639,6 +656,7 @@ class Wikifolio:
             "https://www.wikifolio.com/dynamic/de/de/publish/autocompleteunderlyings",
             data=params,
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         raw_json = r.json()
@@ -656,7 +674,7 @@ class Wikifolio:
         r = requests.get(
             "https://www.wikifolio.com/api/chart/{}/data".format(self.wikifolio_id),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
         )
         r.raise_for_status()
         raw_json = r.json()
@@ -676,7 +694,7 @@ class Wikifolio:
         r = requests.get(
             "https://www.wikifolio.com/api/wikifolio/{}/tradehistory".format(self.wikifolio_id),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
             cookies=self.cookie,
         )
         r.raise_for_status()
@@ -695,7 +713,7 @@ class Wikifolio:
         r = requests.get(
             "https://www.wikifolio.com/api/wikifolio/{}/portfolio".format(self.name),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
             cookies=self.cookie,
         )
         r.raise_for_status()
@@ -720,7 +738,8 @@ class Wikifolio:
                 r = requests.get(
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
+                    headers=DEFAULT_HEADERS,
                 )
                 r.raise_for_status()
                 connection_token = r.json()["ConnectionToken"]
@@ -729,7 +748,10 @@ class Wikifolio:
                 ws = websocket.WebSocket()
                 tid = 1 # random.randint(1, 10)
                 socket = f'wss://www.wikifolio.com/de/de/signalr/connect?transport=webSockets&clientProtocol={protocol_version}&connectionToken={connection_token}&connectionData=%5B%7B%22name%22%3A%22livehub%22%7D%2C%7B%22name%22%3A%22quotehub%22%7D%5D&tid={tid}'
-                ws.connect(socket)
+                ws.connect(
+                    socket,
+                    header=[f"{key}: {value}" for key, value in DEFAULT_HEADERS.items()],
+                )
 
                 wiki_id = self.wikifolio_id
                 trade_data = {
@@ -748,7 +770,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie, headers = DEFAULT_HEADERS)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -771,7 +793,8 @@ class Wikifolio:
                 r = requests.post(
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
-                    cookies = cookies
+                    cookies = cookies,
+                    headers=DEFAULT_HEADERS,
                 )
                 r.raise_for_status()
                 return OrderResponse(**r.json())
@@ -795,7 +818,8 @@ class Wikifolio:
                 r = requests.get(
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
+                    headers=DEFAULT_HEADERS,
                 )
                 r.raise_for_status()
                 connection_token = r.json()["ConnectionToken"]
@@ -814,14 +838,18 @@ class Wikifolio:
                 r = requests.get(
                     "https://www.wikifolio.com/de/de/signalr/start",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
+                    headers=DEFAULT_HEADERS,
                 )
                 r.raise_for_status()
 
                 ws = websocket.WebSocket()
                 tid = 1 # random.randint(1, 10)
                 socket = f'wss://www.wikifolio.com/de/de/signalr/connect?transport=webSockets&clientProtocol={protocol_version}&connectionToken={connection_token}&connectionData=%5B%7B%22name%22%3A%22livehub%22%7D%2C%7B%22name%22%3A%22quotehub%22%7D%5D&tid={tid}'
-                ws.connect(socket)
+                ws.connect(
+                    socket,
+                    header=[f"{key}: {value}" for key, value in DEFAULT_HEADERS.items()],
+                )
 
                 wiki_id = self.wikifolio_id
                 trade_data = {
@@ -840,7 +868,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = requests.post('https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie, headers = DEFAULT_HEADERS)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -863,7 +891,8 @@ class Wikifolio:
                 r = requests.post(
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
-                    cookies = cookies
+                    cookies = cookies,
+                    headers=DEFAULT_HEADERS,
                 )
                 r.raise_for_status()
                 return OrderResponse(**r.json())
@@ -876,7 +905,7 @@ class Wikifolio:
         r = requests.get(
             "https://www.wikifolio.com/api/wikifolio/{}/price".format(self.wikifolio_id),
             params = params,
-            headers = headers
+            headers = {**DEFAULT_HEADERS, **headers}
         )
         r.raise_for_status()
         return PriceInformation(**r.json())
@@ -910,6 +939,7 @@ class Wikifolio:
             "https://www.wikifolio.com/dynamic/de/de/publish/removevirtualorder",
             data=params,
             cookies=self.cookie,
+            headers=DEFAULT_HEADERS,
         )
         r.raise_for_status()
         raw_json = r.json()
