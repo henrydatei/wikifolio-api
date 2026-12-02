@@ -19,6 +19,18 @@ from classes.PriceInformation import PriceInformation
 from classes.PortfolioDetail import PortfolioDetail
 from request_queue import RequestQueue, build_policy
 
+# Wikifolio's edge answers a client that presents the bare python-requests
+# User-Agent with a 244-byte HTML "Request Rejected" page, so every HTTP call
+# identifies as a browser. Call-site headers are merged on top of these.
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/125.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+}
+
 class Wikifolio:
     cookie = None
     name = None
@@ -52,12 +64,17 @@ class Wikifolio:
         self.twoFA_key = twoFA_key
 
     def _request(self, method: str, url: str, **kwargs):
-        """Send one HTTP request, through the throttled queue when enabled.
+        """Send one HTTP request, with browser headers and optional throttling.
 
-        Without ``request_delay`` this is a direct ``requests`` call, exactly as
-        before; with it, the request is queued, spaced out and the call blocks
-        until the response (or the exception) is available.
+        The browser headers are merged here, so every call site gets them; a
+        call-site ``headers`` mapping still wins. Without ``request_delay`` the
+        request is sent directly, exactly as before; with it, the request is
+        queued, spaced out and this call blocks until the response (or the
+        exception) is available.
         """
+        headers = dict(DEFAULT_HEADERS)
+        headers.update(kwargs.pop("headers", None) or {})
+        kwargs["headers"] = headers
         if self._queue is None:
             return requests.request(method, url, **kwargs)
         return self._queue.submit(method, url, **kwargs).result()
@@ -693,7 +710,7 @@ class Wikifolio:
         r = self._request("GET", 
             "https://www.wikifolio.com/api/chart/{}/data".format(self.wikifolio_id),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
         )
         r.raise_for_status()
         raw_json = r.json()
@@ -713,7 +730,7 @@ class Wikifolio:
         r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/tradehistory".format(self.wikifolio_id),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
             cookies=self.cookie,
         )
         r.raise_for_status()
@@ -732,7 +749,7 @@ class Wikifolio:
         r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/portfolio".format(self.name),
             params=params,
-            headers=header,
+            headers={**DEFAULT_HEADERS, **header},
             cookies=self.cookie,
         )
         r.raise_for_status()
@@ -757,7 +774,7 @@ class Wikifolio:
                 r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
                 )
                 r.raise_for_status()
                 connection_token = r.json()["ConnectionToken"]
@@ -766,7 +783,10 @@ class Wikifolio:
                 ws = websocket.WebSocket()
                 tid = 1 # random.randint(1, 10)
                 socket = f'wss://www.wikifolio.com/de/de/signalr/connect?transport=webSockets&clientProtocol={protocol_version}&connectionToken={connection_token}&connectionData=%5B%7B%22name%22%3A%22livehub%22%7D%2C%7B%22name%22%3A%22quotehub%22%7D%5D&tid={tid}'
-                ws.connect(socket)
+                ws.connect(
+                    socket,
+                    header=[f"{key}: {value}" for key, value in DEFAULT_HEADERS.items()],
+                )
 
                 wiki_id = self.wikifolio_id
                 trade_data = {
@@ -785,7 +805,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie, headers = DEFAULT_HEADERS)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -808,7 +828,7 @@ class Wikifolio:
                 r = self._request("POST", 
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
-                    cookies = cookies
+                    cookies = cookies,
                 )
                 r.raise_for_status()
                 return OrderResponse(**r.json())
@@ -832,7 +852,7 @@ class Wikifolio:
                 r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/negotiate",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
                 )
                 r.raise_for_status()
                 connection_token = r.json()["ConnectionToken"]
@@ -851,14 +871,17 @@ class Wikifolio:
                 r = self._request("GET", 
                     "https://www.wikifolio.com/de/de/signalr/start",
                     data = params,
-                    cookies = self.cookie
+                    cookies = self.cookie,
                 )
                 r.raise_for_status()
 
                 ws = websocket.WebSocket()
                 tid = 1 # random.randint(1, 10)
                 socket = f'wss://www.wikifolio.com/de/de/signalr/connect?transport=webSockets&clientProtocol={protocol_version}&connectionToken={connection_token}&connectionData=%5B%7B%22name%22%3A%22livehub%22%7D%2C%7B%22name%22%3A%22quotehub%22%7D%5D&tid={tid}'
-                ws.connect(socket)
+                ws.connect(
+                    socket,
+                    header=[f"{key}: {value}" for key, value in DEFAULT_HEADERS.items()],
+                )
 
                 wiki_id = self.wikifolio_id
                 trade_data = {
@@ -877,7 +900,7 @@ class Wikifolio:
 
                 if self.twoFA_key != None:
                     totp = TOTP(self.twoFA_key)
-                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie)
+                    auth = self._request("POST", 'https://www.wikifolio.com/api/totp/verify', data = totp.now(), cookies = self.cookie, headers = DEFAULT_HEADERS)
                     cookies = auth.cookies
                 else: 
                     cookies = self.cookie
@@ -900,7 +923,7 @@ class Wikifolio:
                 r = self._request("POST", 
                     "https://www.wikifolio.com/api/virtualorder/placeorder",
                     data = order,
-                    cookies = cookies
+                    cookies = cookies,
                 )
                 r.raise_for_status()
                 return OrderResponse(**r.json())
@@ -913,7 +936,7 @@ class Wikifolio:
         r = self._request("GET", 
             "https://www.wikifolio.com/api/wikifolio/{}/price".format(self.wikifolio_id),
             params = params,
-            headers = headers
+            headers = {**DEFAULT_HEADERS, **headers}
         )
         r.raise_for_status()
         return PriceInformation(**r.json())

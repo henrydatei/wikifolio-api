@@ -312,8 +312,28 @@ def test_the_client_bypasses_the_queue_without_a_policy(monkeypatch):
     monkeypatch.setattr(wikifolio.requests, "request", fake_request)
 
     assert client._request("GET", "https://example.test/x", timeout=5) == "direct"
-    assert calls == [("GET", "https://example.test/x", {"timeout": 5})]
+    method, url, kwargs = calls[0]
+    assert (method, url) == ("GET", "https://example.test/x")
+    assert kwargs["timeout"] == 5
+    assert kwargs["headers"]["User-Agent"].startswith("Mozilla/")
     assert client.request_stats is None
+
+
+def test_call_site_headers_win_over_the_defaults(monkeypatch):
+    client = object.__new__(wikifolio.Wikifolio)
+    client._queue = None
+    seen = {}
+
+    def fake_request(method, url, **kwargs):
+        seen.update(kwargs["headers"])
+        return "direct"
+
+    monkeypatch.setattr(wikifolio.requests, "request", fake_request)
+
+    client._request("GET", "https://example.test/x", headers={"Signature": "abc"})
+
+    assert seen["Signature"] == "abc"
+    assert seen["User-Agent"].startswith("Mozilla/")
 
 
 def test_the_client_uses_the_queue_when_enabled():
