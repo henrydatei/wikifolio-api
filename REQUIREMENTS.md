@@ -1,8 +1,8 @@
 # Software requirements: wikifolio-api
 
 Status: proposal, written against the code on `main` (38098e9, after PR #22
-`logoUrl` and PR #23 browser headers). Section 1.6 (request pacing) is added by
-the request-queue pull request; every other requirement describes `main`.
+`logoUrl` and PR #23 browser headers). Section 1.5 (request pacing) is
+delivered by this pull request; every other requirement describes `main`.
 
 This document states **what the package must do**, in a form that a test can
 check. Requirement IDs are stable: they are cited in test docstrings, so a
@@ -68,6 +68,8 @@ Conventions:
 
 The README asks every user to pause between API actions. The pacing requirement
 group makes that a built-in option instead of caller-side `time.sleep()` calls.
+These requirements are specified here and delivered by the request-queue pull
+request, so the behaviour is agreed before the code exists.
 
 | ID | Requirement | Status |
 |---|---|---|
