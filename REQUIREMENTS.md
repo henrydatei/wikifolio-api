@@ -99,7 +99,7 @@ Conventions:
 | WFA-REQ-016 | -- (process) | -- |
 | WFA-REQ-017 | the suite | `tests/` |
 | WFA-REQ-018 | TC-WFA-021 | `tests/test_wikifolio_smoke.py` |
-| WFA-REQ-019 | Planned: WFA-REQ-024 | request-queue PR |
+| WFA-REQ-019 | Planned (request-queue PR) | -- | -- |
 | WFA-REQ-020 | -- (process) | -- |
 
 ## 4. Known gaps
