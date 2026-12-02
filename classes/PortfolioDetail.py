@@ -18,3 +18,6 @@ class PortfolioDetail:
     isTicking: bool
     partnerName: str
     isLtsuActive: bool
+    # Wikifolio includes logoUrl on every portfolio row; it is optional here so
+    # payloads without it (and the strict constructor) keep working.
+    logoUrl: str = ""
