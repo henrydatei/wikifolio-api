@@ -1,7 +1,8 @@
 # Software requirements: wikifolio-api
 
 Status: proposal, written against the code on `main` (38098e9, after PR #22
-`logoUrl` and PR #23 browser headers).
+`logoUrl` and PR #23 browser headers). Section 1.6 (request pacing) is added by
+the request-queue pull request; every other requirement describes `main`.
 
 This document states **what the package must do**, in a form that a test can
 check. Requirement IDs are stable: they are cited in test docstrings, so a
@@ -61,9 +62,27 @@ Conventions:
 | ID | Requirement | Status |
 |---|---|---|
 | WFA-REQ-011 | The order API exists: `buy_limit`, `sell_limit`, `buy_quote`, `sell_quote`, `remove_order`, and `trade_execution_status(order_uuid) -> ExecutionStatusResponse`. | Verified (TC-WFA-004) |
-| WFA-REQ-019 | An order call never retries itself at the transport layer. A duplicated placement could duplicate a fill, so a retry is the caller's decision, never the library's. | Planned (see the request-queue PR) |
+| WFA-REQ-019 | An order call never retries itself at the transport layer. A duplicated placement could duplicate a fill, so a retry is the caller's decision, never the library's. | Verified (TC-WFA-026) |
 
-### 1.5 Data model
+### 1.5 Request pacing (optional)
+
+The README asks every user to pause between API actions. The pacing requirement
+group makes that a built-in option instead of caller-side `time.sleep()` calls.
+
+| ID | Requirement | Status |
+|---|---|---|
+| WFA-REQ-021 | Pacing is **opt-in** and enabled with keyword-only constructor arguments. With none of them supplied, the client must behave exactly as before: no worker thread, no delay, the direct request path. | Verified (TC-WFA-021) |
+| WFA-REQ-022 | The delay is configured as a number (fixed gap) or a `(min, max)` pair (randomised gap). An inverted range, a negative delay or an incomplete burst pair is rejected with `ValueError` at construction time. | Verified (TC-WFA-022) |
+| WFA-REQ-023 | Each gap is drawn uniformly from the configured range, is measured from the **end of the previous response**, and never lies outside the bounds. A fixed configuration produces identical gaps. | Verified (TC-WFA-023) |
+| WFA-REQ-024 | At most one request is in flight per client, even when the caller is multi-threaded, and requests execute in submission order. | Verified (TC-WFA-024) |
+| WFA-REQ-025 | The first request after construction (the login) is not delayed: an idle client pays no artificial latency. | Verified (TC-WFA-025) |
+| WFA-REQ-026 | Only idempotent methods (GET, HEAD, OPTIONS) are retried. A `Retry-After` header is honoured and capped, a connection error backs off exponentially, and every retry passes through the same randomised gap. A non-idempotent request is sent exactly once. | Verified (TC-WFA-026) |
+| WFA-REQ-027 | A failed request reaches the caller with its original exception type, and the queue keeps serving: the next request still executes. The worker never dies on a job error. | Verified (TC-WFA-027) |
+| WFA-REQ-028 | `close()` (or the context manager) stops the worker, fails every request that never ran with a clear `RuntimeError`, is idempotent, and rejects new work afterwards. | Verified (TC-WFA-028) |
+| WFA-REQ-029 | The queue exposes counters (`queued`, `executed`, `retried`, `failed`, `total_wait_s`) so a caller can see how much time pacing cost. No logging configuration is required. | Verified (TC-WFA-029) |
+| WFA-REQ-030 | A configured burst cap (`calls` per `window_s`) limits how many requests leave within a window, in addition to the per-request gap. | Verified (TC-WFA-030) |
+
+### 1.6 Data model
 
 | ID | Requirement | Status |
 |---|---|---|
@@ -99,8 +118,18 @@ Conventions:
 | WFA-REQ-016 | -- (process) | -- |
 | WFA-REQ-017 | the suite | `tests/` |
 | WFA-REQ-018 | TC-WFA-021 | `tests/test_wikifolio_smoke.py` |
-| WFA-REQ-019 | Planned (request-queue PR) | -- | -- |
+| WFA-REQ-019 | TC-WFA-026 | `tests/test_request_queue.py` |
 | WFA-REQ-020 | -- (process) | -- |
+| WFA-REQ-021 | TC-WFA-021 | `tests/test_request_queue.py` |
+| WFA-REQ-022 | TC-WFA-022 | `tests/test_request_queue.py` |
+| WFA-REQ-023 | TC-WFA-023 | `tests/test_request_queue.py` |
+| WFA-REQ-024 | TC-WFA-024 | `tests/test_request_queue.py` |
+| WFA-REQ-025 | TC-WFA-025 | `tests/test_request_queue.py` |
+| WFA-REQ-026 | TC-WFA-026 | `tests/test_request_queue.py` |
+| WFA-REQ-027 | TC-WFA-027 | `tests/test_request_queue.py` |
+| WFA-REQ-028 | TC-WFA-028 | `tests/test_request_queue.py` |
+| WFA-REQ-029 | TC-WFA-029 | `tests/test_request_queue.py` |
+| WFA-REQ-030 | TC-WFA-030 | `tests/test_request_queue.py` |
 
 ## 4. Known gaps
 

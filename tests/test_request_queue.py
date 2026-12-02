@@ -69,11 +69,13 @@ def settle(queue, method="GET", url="https://example.test/x"):
 
 
 def test_no_policy_keeps_the_direct_path():
+    """TC-WFA-021: WFA-REQ-021 -- no pacing arguments means the direct path."""
     assert build_policy() is None
     assert build_policy(None, None, 0) is None
 
 
 def test_policy_accepts_a_fixed_delay():
+    """TC-WFA-022: WFA-REQ-022 -- a number configures a fixed gap."""
     policy = build_policy(5)
 
     assert policy is not None
@@ -82,22 +84,26 @@ def test_policy_accepts_a_fixed_delay():
 
 
 def test_policy_accepts_a_range():
+    """TC-WFA-022: WFA-REQ-022 -- a pair configures a randomised range."""
     policy = build_policy((2.0, 5.0))
 
     assert (policy.min_delay_s, policy.max_delay_s) == (2.0, 5.0)
 
 
 def test_policy_rejects_an_inverted_range():
+    """TC-WFA-022: WFA-REQ-022 -- an inverted range is rejected."""
     with pytest.raises(ValueError):
         build_policy((5.0, 2.0))
 
 
 def test_policy_requires_a_complete_burst_pair():
+    """TC-WFA-022: WFA-REQ-022 -- a half burst config is rejected."""
     with pytest.raises(ValueError):
         RequestPolicy(burst_calls=3)
 
 
 def test_first_request_is_not_delayed():
+    """TC-WFA-025: WFA-REQ-025 -- the first request is immediate."""
     queue, transport, clock = make_queue(RequestPolicy(min_delay_s=2.0, max_delay_s=5.0))
 
     settle(queue)
@@ -108,6 +114,7 @@ def test_first_request_is_not_delayed():
 
 
 def test_requests_are_serialised_in_submission_order():
+    """TC-WFA-024: WFA-REQ-024 -- FIFO order, one request in flight."""
     queue, transport, _ = make_queue(RequestPolicy(min_delay_s=0.0, max_delay_s=0.0))
 
     futures = [queue.submit("GET", "https://example.test/%d" % index) for index in range(5)]
@@ -121,6 +128,7 @@ def test_requests_are_serialised_in_submission_order():
 
 
 def test_gaps_stay_within_the_configured_bounds():
+    """TC-WFA-023: WFA-REQ-023 -- every gap lies within the bounds."""
     queue, transport, clock = make_queue(RequestPolicy(min_delay_s=2.0, max_delay_s=5.0))
 
     for _ in range(4):
@@ -133,6 +141,7 @@ def test_gaps_stay_within_the_configured_bounds():
 
 
 def test_the_gap_is_randomised_not_fixed():
+    """TC-WFA-023: WFA-REQ-023 -- the gap is randomised, not a metronome."""
     queue, transport, _ = make_queue(RequestPolicy(min_delay_s=2.0, max_delay_s=5.0))
 
     for _ in range(6):
@@ -144,6 +153,7 @@ def test_the_gap_is_randomised_not_fixed():
 
 
 def test_a_fixed_delay_produces_identical_gaps():
+    """TC-WFA-023: WFA-REQ-023 -- a fixed config yields fixed gaps."""
     queue, transport, _ = make_queue(RequestPolicy(min_delay_s=3.0, max_delay_s=3.0))
 
     for _ in range(3):
@@ -155,6 +165,7 @@ def test_a_fixed_delay_produces_identical_gaps():
 
 
 def test_a_failed_request_reaches_the_caller():
+    """TC-WFA-027: WFA-REQ-027 -- the original exception reaches the caller."""
     queue, _, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0),
         responses=[ValueError("bad payload")],
@@ -166,6 +177,7 @@ def test_a_failed_request_reaches_the_caller():
 
 
 def test_the_worker_survives_a_failed_request():
+    """TC-WFA-027: WFA-REQ-027 -- the worker keeps serving after a failure."""
     queue, transport, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0),
         responses=[RuntimeError("boom"), FakeResponse(200)],
@@ -180,6 +192,7 @@ def test_the_worker_survives_a_failed_request():
 
 
 def test_a_get_is_retried_after_a_retryable_status():
+    """TC-WFA-026: WFA-REQ-026 -- a GET is retried on 503."""
     queue, transport, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0, max_retries=1),
         responses=[FakeResponse(503), FakeResponse(200)],
@@ -193,6 +206,7 @@ def test_a_get_is_retried_after_a_retryable_status():
 
 
 def test_a_post_is_never_retried():
+    """TC-WFA-026: WFA-REQ-019 -- an order POST is sent exactly once."""
     queue, transport, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0, max_retries=3),
         responses=[FakeResponse(503)],
@@ -206,6 +220,7 @@ def test_a_post_is_never_retried():
 
 
 def test_retry_after_is_honoured():
+    """TC-WFA-026: WFA-REQ-026 -- Retry-After is honoured."""
     queue, _, clock = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0, max_retries=1),
         responses=[FakeResponse(429, {"Retry-After": "7"}), FakeResponse(200)],
@@ -218,6 +233,7 @@ def test_retry_after_is_honoured():
 
 
 def test_a_connection_error_retries_a_get_and_propagates_for_a_post():
+    """TC-WFA-026: WFA-REQ-026 -- only idempotent methods are retried."""
     queue, transport, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0, max_retries=1),
         responses=[requests.ConnectionError("reset"), FakeResponse(200)],
@@ -238,6 +254,7 @@ def test_a_connection_error_retries_a_get_and_propagates_for_a_post():
 
 
 def test_burst_limiter_spaces_the_calls():
+    """TC-WFA-030: WFA-REQ-030 -- the burst cap spaces the calls."""
     queue, transport, _ = make_queue(
         RequestPolicy(min_delay_s=0.0, max_delay_s=0.0, burst_calls=2, burst_window_s=10.0)
     )
@@ -251,6 +268,7 @@ def test_burst_limiter_spaces_the_calls():
 
 
 def test_close_fails_requests_that_never_ran():
+    """TC-WFA-028: WFA-REQ-028 -- pending requests fail loudly on close."""
     release = threading.Event()
 
     def blocking_transport(method, url, **kwargs):
@@ -271,6 +289,7 @@ def test_close_fails_requests_that_never_ran():
 
 
 def test_close_is_idempotent_and_rejects_new_work():
+    """TC-WFA-028: WFA-REQ-028 -- close is idempotent and final."""
     queue, _, _ = make_queue(RequestPolicy(min_delay_s=0.0, max_delay_s=0.0))
 
     queue.close()
@@ -281,6 +300,7 @@ def test_close_is_idempotent_and_rejects_new_work():
 
 
 def test_stats_report_the_queue_activity():
+    """TC-WFA-029: WFA-REQ-029 -- the counters report the activity."""
     queue, _, _ = make_queue(RequestPolicy(min_delay_s=1.0, max_delay_s=1.0))
 
     settle(queue)
@@ -294,6 +314,7 @@ def test_stats_report_the_queue_activity():
 
 
 def test_the_client_exposes_the_option_and_closes_cleanly():
+    """TC-WFA-028: WFA-REQ-028 -- the options are keyword-only and the client closes."""
     parameters = inspect.signature(wikifolio.Wikifolio.__init__).parameters
     for name in ("request_delay", "request_burst", "request_retries"):
         assert name in parameters
@@ -301,6 +322,7 @@ def test_the_client_exposes_the_option_and_closes_cleanly():
 
 
 def test_the_client_bypasses_the_queue_without_a_policy(monkeypatch):
+    """TC-WFA-021: WFA-REQ-021 -- without a policy the seam calls requests directly."""
     client = object.__new__(wikifolio.Wikifolio)
     client._queue = None
     calls = []
@@ -320,6 +342,7 @@ def test_the_client_bypasses_the_queue_without_a_policy(monkeypatch):
 
 
 def test_call_site_headers_win_over_the_defaults(monkeypatch):
+    """TC-WFA-019: WFA-REQ-013 -- the seam merges headers, call-site keys win."""
     client = object.__new__(wikifolio.Wikifolio)
     client._queue = None
     seen = {}
@@ -337,6 +360,7 @@ def test_call_site_headers_win_over_the_defaults(monkeypatch):
 
 
 def test_the_client_uses_the_queue_when_enabled():
+    """TC-WFA-029: WFA-REQ-029 -- the client reports stats through the queue."""
     client = object.__new__(wikifolio.Wikifolio)
     clock = FakeClock()
     transport = RecordingTransport(clock.clock)
